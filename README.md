@@ -1,69 +1,111 @@
 # PharmaStock AI
 
-An intelligent inventory decision-support platform for pharmacies: batch-level stock with FEFO, stockout-aware demand forecasting, shortage and expiry risk, transparent reorder recommendations, supplier analytics, a BI dashboard, an inventory assistant, reports, validated CSV import and scenario simulation.
+A pharmacy inventory and purchasing decision-support platform built around batch-level stock, demand forecasting, expiry monitoring, and explainable reorder recommendations.
 
-> **Demo data is synthetic.** Everything the app shows out of the box comes from a seeded generator, is labelled as synthetic in the UI and in every report, and says nothing about real-world accuracy. No real pharmacy data is included.
+> **Demo environment:** the bundled data is synthetic. It is clearly labelled in the application and reports. This project is not validated on real pharmacy operations and does not provide medical advice. Purchasing decisions remain under human control.
 
-## What it solves
-Pharmacies lose money to stockouts and to medicines that expire unsold, and typically reorder by gut feeling. PharmaStock AI tracks stock per batch, estimates demand while correctly handling out-of-stock days, shows *why* a medicine is at risk, and proposes order quantities with the formula visible. Humans approve everything; nothing is ordered automatically, and the assistant never gives medical advice.
+## Why this project
 
-## Features (all implemented and tested)
-| Module | Highlights |
+Pharmacies need to balance availability, expiry waste, supplier lead times, and purchasing costs. PharmaStock AI brings these operational signals into one workflow so that stock risks and proposed actions can be inspected before anyone acts.
+
+## Core capabilities
+
+| Area | What is included |
 |---|---|
-| Inventory | medicines, categories, batches, append-only movement ledger; receipts, sales/dispensing (FEFO), customer and supplier returns, write-offs, count adjustments; DB-enforced invariants |
-| Data import | validated CSV import for medicines, stock receipts and sales history; check-then-import, all-or-nothing, row-level errors, chronological FEFO replay ([docs/IMPORTING_DATA.md](docs/IMPORTING_DATA.md)) |
-| Forecasting | 7/30/60-day forecasts; baselines, ETS, SARIMA, random forest, LightGBM; rolling-origin validation; MAE/RMSE/WAPE; actual-vs-predicted; likely range; censored stockout days |
-| Shortage risk | lead time + open orders + safety stock + variability -> low/medium/high with the calculation shown; what-if simulator |
-| Expiration | batch-level FEFO waste projection, configurable 30/60/90-day windows, value at risk, slow movers |
-| Reorder | reorder point / order-up-to / MOQ maths, 3 scenarios with cost, waste, holding and stockout estimates; approve/modify/reject -> draft PO |
-| Suppliers and POs | status workflow, deliveries, measured lead time, on-time rate, fill rate, price variation, price comparison |
-| Dashboard and analytics | KPIs and 10+ charts from real records, filters by period/category/supplier/status |
-| Assistant | rules-based, tenant-scoped, refuses clinical questions, explains each answer |
-| Reports and notifications | CSV/PDF for six report types (async jobs), in-app notification centre, alert history |
-| Simulation and RL | Monte Carlo policy comparison; experimental Q-learning (not connected to purchasing) |
-| Security | Argon2, rotating refresh tokens with reuse detection and logout, server-side RBAC, tenant isolation, rate limits, security headers, audit log |
+| Inventory | Medicine catalogue, batch-level stock, movement ledger, receipts, dispensing, returns, write-offs and adjustments |
+| FEFO | First-expiry-first-out dispensing and batch-aware expiry monitoring |
+| Forecasting | 7-, 30- and 60-day demand forecasts; baseline and machine-learning models; rolling-origin evaluation |
+| Shortage risk | Lead time, open orders, safety stock and demand variability combined into an explainable risk assessment |
+| Replenishment | Reorder-point and order-up-to calculations, minimum order quantities, scenario comparison and draft purchase orders |
+| Suppliers | Delivery tracking, lead-time measurements, fill rate, on-time rate and price comparisons |
+| Analytics | Operational KPIs, charts, filters, reports and notification history |
+| Data import | Validated CSV imports with row-level feedback and all-or-nothing processing |
+| Assistant | Rules-based, tenant-scoped inventory assistant that declines clinical questions |
+| Security | Authentication, role-based access, tenant isolation, rate limiting and audit logging |
 
-Roles: **admin** (everything plus users), **manager/pharmacist** (inventory, purchasing, analytics, import), **employee** (receive, sell, returns, deliveries).
+## Forecasting and evaluation
 
-## Quick start
+The forecasting module compares moving-average baselines with ETS, SARIMA, Random Forest and LightGBM approaches. Evaluation uses rolling-origin validation and reports MAE, RMSE and WAPE.
 
-### Windows without Docker (recommended for a first run)
-Needs Python 3.12 (not 3.13 or 3.14) and Node LTS. Keep the folder outside OneDrive.
+On the included synthetic evaluation runs, ETS consistently improved on the moving-average baseline. More complex models were competitive but did not consistently outperform ETS. The nominal 80% forecast interval covered approximately 73–76% of held-out days, so its uncertainty range is somewhat optimistic.
+
+These results are software-development evidence on generated data, not evidence of real-world pharmacy forecasting performance. See [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md).
+
+## Architecture and stack
+
+- **Backend:** Python, FastAPI, SQLAlchemy, Alembic
+- **Frontend:** React, TypeScript
+- **Database:** SQLite for the verified local test setup; PostgreSQL support is provided through Docker configuration
+- **Analytics:** pandas and scikit-learn, with statistical forecasting methods
+- **Testing:** pytest
+- **Deployment tooling:** Docker Compose
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design and operational notes.
+
+## Run locally
+
+### Windows setup scripts
+
+Requirements: Python 3.12 and Node.js LTS.
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1   # once: venv, packages, database, npm install
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # starts the API and the web app, opens the browser
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
-The scripts are provided but have **not been run on Windows by the author**; if one fails, the manual commands in "Manual steps" are the fallback.
+
+The PowerShell scripts are provided but have not been verified by the author on Windows. If they fail, use the manual setup below.
 
 ### Docker
+
 ```bash
-cp .env.example .env     # set POSTGRES_PASSWORD and SECRET_KEY (python -c "import secrets;print(secrets.token_urlsafe(48))")
+cp .env.example .env
+# Set POSTGRES_PASSWORD and a strong SECRET_KEY in .env
 docker compose up --build
-# app http://localhost:3000   API docs http://localhost:8000/docs
 ```
 
-### Manual steps
+The intended local addresses are the frontend at http://localhost:3000 and API documentation at http://localhost:8000/docs.
+
+### Manual setup
+
 ```bash
-cd backend && py -3.12 -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
-echo DATABASE_URL=sqlite:///dev.db > .env && alembic upgrade head && uvicorn app.main:app --reload
-cd frontend && copy .env.example .env.local && npm install && npm run dev
-cd backend && pytest        # 81 tests
+cd backend
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+echo DATABASE_URL=sqlite:///dev.db > .env
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
-Then: register a pharmacy, **Settings -> Load synthetic demo data**, **Demand Forecasting -> Run forecasts**. To use your own data instead, see **Import Data**.
 
-## Verification status (honest)
-* **Verified:** 81 passing backend tests (SQLite): FEFO order, ledger-vs-stock property test, tenant isolation and RBAC on every module, token rotation and reuse detection, importer validation, planning maths. Mutation checks: deliberately breaking FEFO order, MOQ rounding, expiry-day logic, commit-on-error, import chronology and the synthetic-data guard each made tests fail. Migrations 0001-0004 apply with no drift. The frontend type-checks and builds (20 pages); a live server returned the expected security headers, rotated tokens, and accepted/rejected CSV uploads over real HTTP.
-* **Not verified:** Docker/PostgreSQL runs; row-level locking under real concurrency (SQLite ignores `FOR UPDATE`); the Celery worker; the PowerShell scripts; browser click-through of the UI (no headless browser could be installed); real-world forecast accuracy.
+In a second terminal:
 
-## Results and limitations
-* Forecast evaluation (synthetic, held-out, no leakage, four runs): ETS beat the moving-average baseline in every run (about 4-14% lower WAPE); random forest and LightGBM were competitive but not consistently better; per-medicine model selection never beat ETS alone. Run-to-run spread is as large as many between-model gaps. See `docs/MODEL_EVALUATION.md`.
-* The forecast 'likely range' (nominal 80%) covered only 73-76% of held-out days, so it is somewhat optimistic. This is stated in the UI.
-* RL (simulated): no demonstrated advantage over a cost-tuned classical policy. See `docs/RL_EXPERIMENT.md`.
-* Shortage-classifier calibration and expiry-outcome evaluation need real labelled history and are not claimed.
-* Single location: transfers between sites are not implemented. Reported values use cost basis.
-* Security gaps and operational notes: `docs/ARCHITECTURE.md`.
+```bash
+cd frontend
+copy .env.example .env.local
+npm install
+npm run dev
+```
 
-## Future work
-Default to ETS and revisit model selection on real data · calibrated shortage classifier · SHAP · httpOnly-cookie sessions · Content-Security-Policy verified in a browser · browser end-to-end tests · multi-location transfers · purge of expired token rows · LLM phrasing layer over the assistant tools · a fair RL study with fitted demand.
+Then register a pharmacy, load the synthetic demo data from Settings, and run forecasts from Demand Forecasting.
 
-Layout and design: `docs/ARCHITECTURE.md` - API: `docs/openapi.json` (59 paths) or `/docs`.
+## Verification
+
+The repository documents **81 passing backend tests** on SQLite, frontend type-check/build verification, migration checks, and HTTP-level checks of selected authentication and CSV-import behaviour.
+
+Not verified: Docker/PostgreSQL operation, real concurrent row locking, the Celery worker, PowerShell setup scripts, full browser click-through, and forecast accuracy on real pharmacy data.
+
+## Important limitations
+
+- Demo data is synthetic; no real pharmacy dataset is included.
+- The forecast interval is under-covering in the current synthetic evaluation.
+- Shortage calibration and expiry-outcome performance need labelled operational data.
+- The current design supports one pharmacy location; inter-location transfers are not implemented.
+- Experimental Q-learning did not demonstrate an advantage over a cost-tuned classical policy.
+- This is a portfolio / learning project, not a production-ready clinical or purchasing system.
+
+## Further documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Model evaluation](docs/MODEL_EVALUATION.md)
+- [RL experiment](docs/RL_EXPERIMENT.md)
+- [CSV import guide](docs/IMPORTING_DATA.md)
